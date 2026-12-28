@@ -84,6 +84,14 @@ class NetworkError extends StatelessWidget {
         ],
       ),
     );
+    // Root pages reserve the floating navigation bar in their bottom inset.
+    // Keep error actions reachable even if the remaining viewport is short.
+    if (context.width <= changePoint &&
+        context.findAncestorWidgetOfExactType<_NaviMainView>() != null) {
+      body = Center(
+        child: SingleChildScrollView(child: body),
+      ).paddingBottom(context.padding.bottom);
+    }
     if (withAppbar) {
       body = Column(
         children: [

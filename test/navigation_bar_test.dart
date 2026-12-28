@@ -168,30 +168,41 @@ void main() {
     );
   });
 
-  testWidgets('Reselecting Explore without sources is safe', (tester) async {
-    await AppTranslation.init();
-    final initialPage = appdata.settings['initialPage'];
-    addTearDown(() => appdata.settings['initialPage'] = initialPage);
-    appdata.settings['initialPage'] = '2';
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 568);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      const MaterialApp(home: Material(child: MainPage())),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.getSemantics(_tab('Explore')), isSemantics(isSelected: true));
-    await tester.tap(_tab('Explore'));
-    await tester.pumpAndSettle();
-    await tester.tap(_tab('Categories'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSemantics(_tab('Categories')),
-      isSemantics(isSelected: true),
-    );
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Empty destinations keep actions above the bar on short screens',
+    (tester) async {
+      await AppTranslation.init();
+      final initialPage = appdata.settings['initialPage'];
+      addTearDown(() => appdata.settings['initialPage'] = initialPage);
+      appdata.settings['initialPage'] = '2';
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 400);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpWidget(
+        const MaterialApp(home: Material(child: MainPage())),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(_tab('Explore')),
+        isSemantics(isSelected: true),
+      );
+      await tester.tap(_tab('Explore'));
+      await tester.pumpAndSettle();
+      final barTop = tester.getTopLeft(_bar).dy;
+      expect(tester.getBottomLeft(find.text('Manage')).dy, lessThan(barTop));
+      await tester.tap(_tab('Categories'));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(find.text('Manage')).dy, lessThan(barTop));
+      expect(
+        tester.getSemantics(_tab('Categories')),
+        isSemantics(isSelected: true),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'High contrast disables blur and keeps scroll position across tabs',

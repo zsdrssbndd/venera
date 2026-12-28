@@ -465,7 +465,7 @@ class _GlassNavigationBarState extends State<_GlassNavigationBar> {
     final colors = Theme.of(context).colorScheme;
     final dark = colors.brightness == Brightness.dark;
     final highContrast = MediaQuery.highContrastOf(context);
-    final tint = colors.surface.withValues(alpha: highContrast ? 1 : 0.72);
+    final tint = colors.surface.withValues(alpha: highContrast ? 1 : 0.62);
     const radius = BorderRadius.all(Radius.circular(32));
     return Container(
       height: _GlassNavigationBar.height,
@@ -492,10 +492,9 @@ class _GlassNavigationBarState extends State<_GlassNavigationBar> {
                 end: Alignment.bottomRight,
                 colors: [
                   Color.alphaBlend(
-                    Colors.white.withValues(alpha: dark ? 0.11 : 0.48),
+                    Colors.white.withValues(alpha: dark ? 0.09 : 0.38),
                     tint,
                   ),
-                  tint,
                   Color.alphaBlend(
                     colors.primary.withValues(alpha: 0.06),
                     tint,
@@ -770,7 +769,10 @@ class _NaviMainViewState extends State<_NaviMainView> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final compact = media.size.width <= changePoint;
-    final bottom = math.max(media.padding.bottom, _GlassNavigationBar.margin);
+    final bottom = math.max(
+      media.padding.bottom + 8,
+      _GlassNavigationBar.margin,
+    );
     // Keep the scrollable behind the glass. Only the root destinations receive
     // this inset, so pushed routes and the reader retain their own safe areas.
     final pageMedia = compact
