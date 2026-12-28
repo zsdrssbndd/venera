@@ -32,6 +32,12 @@ See [Comic Source](doc/comic_source.md)
 
 ## Thanks
 
+### Bottom navigation
+Venera's Flutter bottom bar takes inspiration from the [navigation components](https://github.com/NEORUAA/Glasmio/blob/main/docs/components.md#navigation-and-reorderable-content)
+in [Glasmio](https://github.com/NEORUAA/Glasmio) by NEORUAA (Apache-2.0).
+It uses Venera's own theme, icons and labels. The bar blurs the page behind it
+and adds edge refraction on Impeller. High contrast mode uses a solid background.
+
 ### Tags Translation
 [EhTagTranslation](https://github.com/EhTagTranslation/Database)
 

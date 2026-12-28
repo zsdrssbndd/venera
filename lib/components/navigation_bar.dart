@@ -92,16 +92,11 @@ class NaviPaneState extends State<NaviPane>
     _naviItemTapListeners.remove(listener);
   }
 
-  static const _kBottomBarHeight = 58.0;
-
   static const _kFoldedSideBarWidth = 72.0;
 
   static const _kSideBarWidth = 224.0;
 
   static const _kTopBarHeight = 48.0;
-
-  double get bottomBarHeight =>
-      _kBottomBarHeight + MediaQuery.of(context).padding.bottom;
 
   void onNavigatorStateChange() {
     onRebuild(context);
@@ -200,7 +195,8 @@ class NaviPaneState extends State<NaviPane>
                 left: _kFoldedSideBarWidth * ((value - 2.0).clamp(-1.0, 0.0)),
                 top: 0,
                 bottom: 0,
-                child: buildLeft(),
+                // Offscreen sidebar actions must not steal keyboard focus.
+                child: value > 1 ? buildLeft() : const SizedBox.shrink(),
               ),
               Positioned.fill(
                 left:
@@ -212,10 +208,7 @@ class NaviPaneState extends State<NaviPane>
             ],
           );
           if (sideInsets != EdgeInsets.zero) {
-            content = Padding(
-              padding: sideInsets,
-              child: content,
-            );
+            content = Padding(padding: sideInsets, child: content);
           }
           return content;
         },
@@ -285,38 +278,6 @@ class NaviPaneState extends State<NaviPane>
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget buildBottom() {
-    return Material(
-      textStyle: Theme.of(context).textTheme.labelSmall,
-      elevation: 0,
-      child: Container(
-        height: _kBottomBarHeight,
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant,
-              width: 1,
-            ),
-          ),
-        ),
-        child: Row(
-          children: List<Widget>.generate(widget.paneItems.length, (index) {
-            return Expanded(
-              child: _SingleBottomNaviWidget(
-                enabled: currentPage == index,
-                entry: widget.paneItems[index],
-                onTap: () {
-                  updatePage(index);
-                },
-                key: ValueKey(index),
-              ),
-            );
-          }),
         ),
       ),
     );
@@ -446,104 +407,241 @@ class _PaneActionWidget extends StatelessWidget {
   }
 }
 
-class _SingleBottomNaviWidget extends StatefulWidget {
-  const _SingleBottomNaviWidget({
-    required this.enabled,
-    required this.entry,
-    required this.onTap,
-    super.key,
+class _GlassNavigationBar extends StatefulWidget {
+  const _GlassNavigationBar({
+    required this.items,
+    required this.selected,
+    required this.onSelected,
   });
 
-  final bool enabled;
+  final List<PaneItemEntry> items;
+  final int selected;
+  final ValueChanged<int> onSelected;
 
-  final PaneItemEntry entry;
-
-  final VoidCallback onTap;
+  static const height = 64.0;
+  static const margin = 20.0;
 
   @override
-  State<_SingleBottomNaviWidget> createState() =>
-      _SingleBottomNaviWidgetState();
+  State<_GlassNavigationBar> createState() => _GlassNavigationBarState();
 }
 
-class _SingleBottomNaviWidgetState extends State<_SingleBottomNaviWidget>
-    with SingleTickerProviderStateMixin {
-  late AnimationController controller;
-
-  bool isHovering = false;
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _SingleBottomNaviWidget oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.enabled != widget.enabled) {
-      if (widget.enabled) {
-        controller.forward(from: 0);
-      } else {
-        controller.reverse(from: 1);
-      }
-    }
-  }
+class _GlassNavigationBarState extends State<_GlassNavigationBar> {
+  static final _blur = ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12);
+  ui.FragmentShader? _shader;
+  ui.ImageFilter _filter = _blur;
+  double? _dragPosition;
 
   @override
   void initState() {
     super.initState();
-    controller = AnimationController(
-      value: widget.enabled ? 1 : 0,
-      vsync: this,
-      duration: _fastAnimationDuration,
+    if (ui.ImageFilter.isShaderFilterSupported) {
+      _loadRefraction();
+    }
+  }
+
+  Future<void> _loadRefraction() async {
+    final program = await ui.FragmentProgram.fromAsset(
+      'assets/navigation_glass.frag',
     );
+    if (!mounted) return;
+    final shader = program.fragmentShader();
+    setState(() {
+      _shader = shader;
+      _filter = ui.ImageFilter.compose(
+        outer: ui.ImageFilter.shader(shader),
+        inner: _blur,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _shader?.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: CurvedAnimation(parent: controller, curve: Curves.ease),
-      builder: (context, child) {
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (details) => setState(() => isHovering = true),
-          onExit: (details) => setState(() => isHovering = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: widget.onTap,
-            child: buildContent(),
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final tint = colors.surface.withValues(alpha: highContrast ? 1 : 0.72);
+    const radius = BorderRadius.all(Radius.circular(32));
+    return Container(
+      height: _GlassNavigationBar.height,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: dark ? 0.34 : 0.14),
+            blurRadius: 18,
+            offset: const Offset(0, 5),
           ),
-        );
-      },
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          enabled: !highContrast,
+          filter: _filter,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(
+                    Colors.white.withValues(alpha: dark ? 0.11 : 0.48),
+                    tint,
+                  ),
+                  tint,
+                  Color.alphaBlend(
+                    colors.primary.withValues(alpha: 0.06),
+                    tint,
+                  ),
+                ],
+              ),
+              border: Border.all(
+                color: highContrast
+                    ? colors.outline
+                    : Colors.white.withValues(alpha: dark ? 0.24 : 0.8),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: LayoutBuilder(builder: _buildTabs),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget buildContent() {
-    final value = controller.value;
-    final colorScheme = Theme.of(context).colorScheme;
-    final icon = Icon(
-      widget.enabled ? widget.entry.activeIcon : widget.entry.icon,
-    );
-    return Center(
-      child: Container(
-        width: 64,
-        height: 28,
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(32)),
-          color: isHovering ? colorScheme.surfaceContainer : Colors.transparent,
-        ),
-        child: Center(
-          child: Container(
-            width: 32 + value * 32,
-            height: 28,
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.all(Radius.circular(32)),
-              color: value != 0
-                  ? colorScheme.secondaryContainer
-                  : Colors.transparent,
+  Widget _buildTabs(BuildContext context, BoxConstraints constraints) {
+    final colors = Theme.of(context).colorScheme;
+    final last = widget.items.length - 1;
+    final position = _dragPosition ?? widget.selected.toDouble();
+    final instant = MediaQuery.disableAnimationsOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+
+    void track(Offset localPosition) {
+      final fraction = localPosition.dx / constraints.maxWidth;
+      final index = (rtl ? 1 - fraction : fraction) * widget.items.length - 0.5;
+      setState(() => _dragPosition = index.clamp(0.0, last.toDouble()));
+    }
+
+    // Flutter can end an accepted horizontal drag on pointer cancellation.
+    // Drop the preview before the recognizer has a chance to commit it.
+    return Listener(
+      onPointerCancel: (_) => setState(() => _dragPosition = null),
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onHorizontalDragStart: (details) => track(details.localPosition),
+        onHorizontalDragUpdate: (details) => track(details.localPosition),
+        onHorizontalDragCancel: () => setState(() => _dragPosition = null),
+        onHorizontalDragEnd: (_) {
+          final index = _dragPosition?.round();
+          if (index == null) return;
+          setState(() => _dragPosition = null);
+          widget.onSelected(index);
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedAlign(
+              alignment: AlignmentDirectional(
+                last == 0 ? 0 : 2 * position / last - 1,
+                0,
+              ),
+              duration: instant || _dragPosition != null
+                  ? Duration.zero
+                  : const Duration(milliseconds: 340),
+              curve: const Cubic(0.2, 0.85, 0.35, 1.08),
+              child: FractionallySizedBox(
+                widthFactor: 1 / widget.items.length,
+                heightFactor: 1,
+                child: AnimatedScale(
+                  scale: _dragPosition == null ? 1 : 1.09,
+                  duration: instant ? Duration.zero : _fastAnimationDuration,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: colors.primary.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color.alphaBlend(
+                            Colors.white.withValues(alpha: 0.13),
+                            colors.primaryContainer,
+                          ),
+                          colors.primaryContainer.withValues(alpha: 0.78),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            child: Center(child: icon),
-          ),
+            Material(
+              type: MaterialType.transparency,
+              child: Row(
+                children: [
+                  for (var i = 0; i < widget.items.length; i++)
+                    Expanded(
+                      child: _buildItem(context, i, position.round() == i),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItem(BuildContext context, int index, bool highlighted) {
+    final entry = widget.items[index];
+    final colors = Theme.of(context).colorScheme;
+    final color = highlighted ? colors.onPrimaryContainer : colors.onSurface;
+    return Semantics(
+      button: true,
+      selected: index == widget.selected,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => widget.onSelected(index),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              highlighted ? entry.activeIcon : entry.icon,
+              color: color,
+              size: 24,
+            ),
+            const SizedBox(height: 2),
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    entry.label,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: color,
+                      fontWeight: highlighted
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -670,22 +768,49 @@ class _NaviMainViewState extends State<_NaviMainView> {
 
   @override
   Widget build(BuildContext context) {
-    var shouldShowAppBar = state.controller.value < 2;
+    final media = MediaQuery.of(context);
+    final compact = media.size.width <= changePoint;
+    final bottom = math.max(media.padding.bottom, _GlassNavigationBar.margin);
+    // Keep the scrollable behind the glass. Only the root destinations receive
+    // this inset, so pushed routes and the reader retain their own safe areas.
+    final pageMedia = compact
+        ? media
+              .removePadding(removeTop: true)
+              .copyWith(
+                padding: media.padding.copyWith(
+                  top: 0,
+                  bottom: bottom + _GlassNavigationBar.height + 8,
+                ),
+              )
+        : media;
     return Column(
       children: [
-        if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),
+        if (compact) state.buildTop().paddingTop(media.padding.top),
         Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: shouldShowAppBar,
-            child: AnimatedSwitcher(
-              duration: _fastAnimationDuration,
-              child: state.buildMainViewContent(),
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              MediaQuery(
+                data: pageMedia,
+                child: AnimatedSwitcher(
+                  duration: _fastAnimationDuration,
+                  child: state.buildMainViewContent(),
+                ),
+              ),
+              if (compact)
+                Positioned(
+                  left: _GlassNavigationBar.margin,
+                  right: _GlassNavigationBar.margin,
+                  bottom: bottom,
+                  child: _GlassNavigationBar(
+                    items: state.widget.paneItems,
+                    selected: state.currentPage,
+                    onSelected: state.updatePage,
+                  ),
+                ),
+            ],
           ),
         ),
-        if (shouldShowAppBar)
-          state.buildBottom().paddingBottom(context.padding.bottom),
       ],
     );
   }
