@@ -200,6 +200,7 @@ class _CategoryPage extends StatelessWidget {
       }
     }
     return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: context.padding.bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,
